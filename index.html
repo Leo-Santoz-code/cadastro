@@ -338,18 +338,20 @@
   // ---------- helpers ----------
   function digits(s) { return (s || '').replace(/\D/g, ''); }
 
+  // How many typing slips apart two texts are: a wrong, missing or extra letter, or two neighbours swapped ("gmial").
   function lev(a, b) {
-    var i, j, prev, cur, tmp, row = [];
-    for (j = 0; j <= b.length; j++) row[j] = j;
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) d[i] = [i];
+    for (j = 1; j <= b.length; j++) d[0][j] = j;
     for (i = 1; i <= a.length; i++) {
-      prev = row[0]; row[0] = i;
       for (j = 1; j <= b.length; j++) {
-        tmp = row[j];
-        cur = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
-        row[j] = cur; prev = tmp;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+        if (i > 1 && j > 1 && a.charAt(i - 1) === b.charAt(j - 2) && a.charAt(i - 2) === b.charAt(j - 1)) {
+          d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+        }
       }
     }
-    return row[b.length];
+    return d[a.length][b.length];
   }
 
   // Fixes only what is safe: spaces, capitals, the part after the @
