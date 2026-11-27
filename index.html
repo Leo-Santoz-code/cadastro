@@ -168,11 +168,17 @@
   <form id="form" novalidate>
 
     <section class="sec">
-      <h2><span class="idx">01</span>Seu e-mail</h2>
+      <h2><span class="idx">01</span>Seu e-mail e empresa</h2>
       <div class="field" id="f-email">
         <label for="email">E-mail da sua conta na Hub</label>
         <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" placeholder="hub000@partners.hub.xyz" aria-describedby="m-email">
         <p class="msg" id="m-email" role="alert"></p>
+      </div>
+      <div class="field" id="f-company">
+        <label for="company">Empresa onde você trabalha</label>
+        <p class="hint">Digite o nome da empresa, do jeito que você conhece.</p>
+        <input id="company" type="text" autocomplete="organization" maxlength="120" placeholder="Nome da empresa" aria-describedby="m-company">
+        <p class="msg" id="m-company" role="alert"></p>
       </div>
     </section>
 
@@ -316,7 +322,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var form = $('form'), done = $('done'), sendBtn = $('send'), summary = $('summary');
-  var emailIn = $('email'), imeiIn = $('imei'), nameIn = $('name'), cpfIn = $('cpf'), birthIn = $('birth'), pixIn = $('pix');
+  var emailIn = $('email'), companyIn = $('company'), imeiIn = $('imei'), nameIn = $('name'), cpfIn = $('cpf'), birthIn = $('birth'), pixIn = $('pix');
   var hubBlock = $('hub-block');
   var notFoundAck = null;   // email the worker already saw the "not found" warning for
   var lastChecked = null;   // last email sent to the lookup
@@ -502,6 +508,10 @@
     if ($('f-email').classList.contains('error')) setState('f-email');
     return true;
   }
+  function checkCompany(quiet) {
+    if (companyIn.value.trim().length < 2) { if (!quiet) setState('f-company', 'error', 'Digite o nome da empresa.'); else setState('f-company'); return false; }
+    setState('f-company'); return true;
+  }
   function checkRadio(name, fieldId, quiet) {
     if (!radio(name)) { if (!quiet) setState(fieldId, 'error', 'Escolha uma opção.'); return false; }
     setState(fieldId); return true;
@@ -559,6 +569,7 @@
 
   emailIn.addEventListener('blur', lookupEmail);
   emailIn.addEventListener('input', function () { notFoundAck = null; sendLabel = 'Enviar'; sendBtn.textContent = sendLabel; });
+  companyIn.addEventListener('blur', function () { checkCompany(true); });
   imeiIn.addEventListener('blur', function () { checkImei(true); });
   nameIn.addEventListener('blur', function () { checkName(true); });
   cpfIn.addEventListener('blur', function () { checkCpf(true); });
@@ -650,6 +661,7 @@
     var isHub = radio('phone') === 'hub';
     var checks = [
       ['f-email', checkEmailFormat(false)],
+      ['f-company', checkCompany(false)],
       ['f-phone', checkRadio('phone', 'f-phone', false)]
     ];
     if (isHub) checks.push(['f-imei', checkImei(false)]);
@@ -665,6 +677,7 @@
     var norm = normalizeEmail(emailIn.value);
     var payload = {
       email: emailIn.value,
+      company: companyIn.value.trim().replace(/\s+/g, ' '),
       phone: radio('phone'),
       imei: isHub ? imeiIn.value : '',
       name: nameIn.value.trim().replace(/\s+/g, ' '),
@@ -730,6 +743,7 @@
     head('RESPONSES TAB (every submission is kept)');
     row('E-mail digitado', p.email);
     row('E-mail usado', r.used);
+    row('Empresa digitada', p.company);
     row('Status', r.status);
     if (r.found) {
       head('PHONES BY FIELD OP (row of ' + r.used + ')');
