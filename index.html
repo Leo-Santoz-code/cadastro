@@ -324,8 +324,6 @@
   var form = $('form'), done = $('done'), sendBtn = $('send'), summary = $('summary');
   var emailIn = $('email'), companyIn = $('company'), imeiIn = $('imei'), nameIn = $('name'), cpfIn = $('cpf'), birthIn = $('birth'), pixIn = $('pix');
   var hubBlock = $('hub-block');
-  var notFoundAck = null;   // email the worker already saw the "not found" warning for
-  var lastChecked = null;   // last email sent to the lookup
   var sendLabel = 'Enviar';
 
   // Where the page sends its data when it is hosted outside Apps Script (GitHub Pages).
@@ -553,22 +551,9 @@
     setState('f-pix'); return true;
   }
 
-  // Asks the sheet whether the email exists, and tells the worker before they send
-  function lookupEmail() {
-    if (!checkEmailFormat(true)) return;
-    var norm = normalizeEmail(emailIn.value);
-    if (norm === lastChecked) return;
-    lastChecked = norm;
-    setState('f-email');
-    api().checkEmail(emailIn.value, function (res) {
-      if (normalizeEmail(emailIn.value) !== norm) return;
-      if (res && res.found) setState('f-email', 'ok', 'E-mail encontrado.');
-      else setState('f-email', 'warn', 'Não encontramos esse e-mail. Confira se digitou certo.');
-    }, function () { lastChecked = null; });
-  }
-
-  emailIn.addEventListener('blur', lookupEmail);
-  emailIn.addEventListener('input', function () { notFoundAck = null; sendLabel = 'Enviar'; sendBtn.textContent = sendLabel; });
+  // The page only checks that the email is well formed. Whether it is already in the sheet is decided by the
+  // script: a new email is accepted and waits for a person to approve it in the responses tab.
+  emailIn.addEventListener('blur', function () { checkEmailFormat(true); });
   companyIn.addEventListener('blur', function () { checkCompany(true); });
   imeiIn.addEventListener('blur', function () { checkImei(true); });
   nameIn.addEventListener('blur', function () { checkName(true); });
@@ -601,19 +586,16 @@
     return hits.length === 1 ? hits[0] : null;
   }
   var exampleApi = {
-    checkEmail: function (raw, ok) { setTimeout(function () { ok({ found: !!exampleFind(normalizeEmail(raw)) }); }, 150); },
     submit: function (p, ok) {
       setTimeout(function () {
         var norm = normalizeEmail(p.email), match = exampleFind(norm);
-        if (!match && !p.confirmNotFound) return ok({ ok: false, notFound: true });
-        var status = !match ? 'E-mail não encontrado' : (exampleSent[match] ? 'Reenviado' : 'Preenchido');
+        var status = !match ? 'Em revisão · E-mail novo' : (exampleSent[match] ? 'Reenviado' : 'Preenchido');
         if (match) exampleSent[match] = true;
         ok({ ok: true, example: { p: p, used: match || norm, status: status, found: !!match } });
       }, 250);
     }
   };
   var realApi = {
-    checkEmail: function (raw, ok, fail) { gs().withSuccessHandler(ok).withFailureHandler(fail).cadastroCheckEmail(raw); },
     submit: function (p, ok, fail) { gs().withSuccessHandler(ok).withFailureHandler(fail).cadastroSubmit(p); }
   };
   // No Google cookies are sent (credentials: 'omit'), so the script sees every worker as anonymous.
@@ -634,7 +616,6 @@
         ok(res);
       }).catch(fail);
     },
-    checkEmail: function (raw, ok, fail) { fetchApi.call({ action: 'check', email: raw }, ok, fail); },
     submit: function (p, ok, fail) { fetchApi.call({ action: 'submit', data: p }, ok, fail); }
   };
   function api() { return gs() ? realApi : (USE_FETCH ? fetchApi : exampleApi); }
@@ -674,7 +655,6 @@
     if (firstBad) { showSummary(MSG_MISSING); focusField(firstBad); return; }
     showSummary('');
 
-    var norm = normalizeEmail(emailIn.value);
     var payload = {
       email: emailIn.value,
       company: companyIn.value.trim().replace(/\s+/g, ' '),
@@ -686,23 +666,13 @@
       gender: radio('gender'),
       hand: radio('hand'),
       pixType: radio('pixtype'),
-      pix: pixIn.value.trim(),
-      confirmNotFound: notFoundAck === norm
+      pix: pixIn.value.trim()
     };
 
     setBusy(true);
     api().submit(payload, function (res) {
       setBusy(false);
       if (res && res.ok) { showDone(res.example); return; }
-      if (res && res.notFound) {
-        // First time: warn and let the worker fix it. A second tap sends anyway.
-        notFoundAck = norm;
-        sendLabel = 'Enviar mesmo assim';
-        sendBtn.textContent = sendLabel;
-        setState('f-email', 'warn', 'Não encontramos esse e-mail. Confira se digitou certo.');
-        focusField('f-email');
-        return;
-      }
       if (res && res.errors) {
         var first = null;
         Object.keys(res.errors).forEach(function (id) { setState(id, 'error', res.errors[id]); if (!first) first = id; });
@@ -759,7 +729,7 @@
       }
     } else {
       head('PHONES BY FIELD OP');
-      row('Nothing written', 'The answer stays only in the Responses tab, to be checked.');
+      row('Nothing written yet', 'New email: the answer waits in the Responses tab. When a person ticks Aplicar, the record is created.');
     }
   }
 
@@ -769,9 +739,6 @@
     $('intro').hidden = false;
     $('top').classList.remove('done');
     $('demo-top').hidden = !IS_EXAMPLE;
-    notFoundAck = null;
-    sendLabel = 'Enviar';
-    sendBtn.textContent = sendLabel;
     window.scrollTo(0, 0);
   });
 })();
